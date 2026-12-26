@@ -19,7 +19,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Register board in main/CMakeLists.txt
+      - name: Patch board_type in main/CMakeLists.txt
         shell: bash
         env:
           BOARD: ${{ inputs.board }}
@@ -31,27 +31,26 @@ jobs:
           cmake_path = pathlib.Path("main/CMakeLists.txt")
           text = cmake_path.read_text(encoding="utf-8")
 
-          if board in text:
-              print(f"{board} sudah ada di main/CMakeLists.txt, melewati.")
-          else:
+          # Cari baris yang mengecek BOARD_TYPE STREQUAL atau set(BOARD_TYPE ...)
+          m = re.search(r'(if\(BOARD_TYPE STREQUAL "[^"]+"\)\s*\n(?:\s+.*\n)+?endif\(\))', text)
+          if m:
               symbol = "CONFIG_BOARD_TYPE_" + board.upper().replace("-", "_")
-              snippet = f'\nif({symbol})\n    set(BOARD_TYPE "{board}")\nendif()\n'
-
-              anchor = re.search(r'(set\(BOARD_TYPE\s+"[^"]+"\))', text)
-              if not anchor:
-                  raise SystemExit("ERROR: Anchor set(BOARD_TYPE ...) tidak ditemukan di main/CMakeLists.txt")
-
-              # Sisipkan setelah blok if/endif terakhir yang memuat BOARD_TYPE sebelum set(BOARD_NAME
-              end_match = re.search(r'(# If BOARD_NAME is empty)', text)
-              if end_match:
-                  pos = end_match.start()
-                  text = text[:pos] + snippet + "\n" + text[pos:]
-              else:
-                  pos = anchor.end()
-                  text = text[:pos] + snippet + text[pos:]
-
-              cmake_path.write_text(text, encoding="utf-8")
-              print(f"Berhasil menyisipkan {symbol} -> {board}")
+              block = f'\nif({symbol})\n    set(BOARD_TYPE "{board}")\nendif()\n'
+              if f'"{board}"' not in text:
+                  pos = m.end()
+                  text = text[:pos] + block + text[pos:]
+                  cmake_path.write_text(text, encoding="utf-8")
+                  print(f"Disisipkan setelah STREQUAL block: {board}")
+          else:
+              print("Tidak ada STREQUAL block, cek 20 baris sekitar BOARD_TYPE_JIUCHUAN:")
+              lines = text.splitlines()
+              for idx, line in enumerate(lines):
+                  if "BOARD_TYPE_JIUCHUAN" in line:
+                      start = max(0, idx - 5)
+                      end = min(len(lines), idx + 15)
+                      for i in range(start, end):
+                          print(f"{i+1}: {lines[i]}")
+                      break
           EOF
 
       - name: Build ESP32-S3 firmware
