@@ -25,16 +25,52 @@ jobs:
           BOARD: ${{ inputs.board }}
         run: |
           source "$IDF_PATH/export.sh"
+          python3 - <<'EOF'
+          import os, pathlib, re
+
+          board = os.environ["BOARD"]
+          symbol = "CONFIG_BOARD_TYPE_" + board.upper().replace("-", "_")
+          cmake_path = pathlib.Path("main/CMakeLists.txt")
+          text = cmake_path.read_text(encoding="utf-8")
+
+          if symbol not in text:
+              snippet = (
+                  f'\nif({symbol})\n'
+                  f'    set(BOARD_TYPE "{board}")\n'
+                  f'    set(BOARD_DIR "${{CMAKE_CURRENT_SOURCE_DIR}}/boards/{board}")\n'
+                  f'endif()\n'
+              )
+              target = re.search(r'(if\(CONFIG_BOARD_TYPE_[A-Z0-9_]+\)[\s\S]*?endif\(\))', text)
+              if target:
+                  pos = target.end()
+                  text = text[:pos] + snippet + text[pos:]
+              else:
+                  text = snippet + "\n" + text
+              cmake_path.write_text(text, encoding="utf-8")
+              print(f"Menambahkan BOARD_TYPE & BOARD_DIR untuk {board}")
+
+          # Pastikan BOARD_DIR juga terisi jika blok if sebelumnya tidak menyertakannya
+          lines = text.splitlines()
+          start = max(0, 980)
+          end = min(len(lines), 1005)
+          print("=== Cek sekitar baris 994 ===")
+          for i in range(start, end):
+              print(f"{i+1}: {lines[i]}")
+          EOF
+
           idf.py set-target esp32s3
           python3 - <<'EOF'
-          import pathlib
+          import os, pathlib
 
+          board = os.environ["BOARD"]
+          symbol = "CONFIG_BOARD_TYPE_" + board.upper().replace("-", "_")
           sdk = pathlib.Path("sdkconfig")
           text = sdk.read_text(encoding="utf-8", errors="ignore") if sdk.exists() else ""
-          line = "CONFIG_BOARD_TYPE_SUTOYO_S3_CUSTOM=y\n"
+          line = f"{symbol}=y\n"
           if line.strip() not in text:
               sdk.write_text(text + "\n" + line, encoding="utf-8")
           EOF
+
           set +e
           idf.py build
           rc=$?
@@ -44,6 +80,7 @@ jobs:
             tail -n 80 build/log/idf_py_stderr_output_* 2>/dev/null || true
             exit $rc
           fi
+
           if [ ! -f build/merged-binary.bin ]; then
             python3 - <<'EOF'
             import json, pathlib, subprocess
