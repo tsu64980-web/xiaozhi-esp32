@@ -25,17 +25,33 @@ jobs:
           BOARD: ${{ inputs.board }}
         run: |
           python3 - <<'EOF'
-          import os, pathlib
+          import os, pathlib, re
 
           board = os.environ["BOARD"]
           cmake_path = pathlib.Path("main/CMakeLists.txt")
-          lines = cmake_path.read_text(encoding="utf-8").splitlines()
+          text = cmake_path.read_text(encoding="utf-8")
 
-          matches = [(i + 1, line) for i, line in enumerate(lines) if "BOARD_TYPE" in line]
-          print(f"Total baris mengandung BOARD_TYPE: {len(matches)}")
-          for lineno, content in matches[-25:]:
-              print(f"{lineno}: {content}")
-          raise SystemExit("Hentikan dulu untuk mengecek format BOARD_TYPE di atas.")
+          if board in text:
+              print(f"{board} sudah ada di main/CMakeLists.txt, melewati.")
+          else:
+              symbol = "CONFIG_BOARD_TYPE_" + board.upper().replace("-", "_")
+              snippet = f'\nif({symbol})\n    set(BOARD_TYPE "{board}")\nendif()\n'
+
+              anchor = re.search(r'(set\(BOARD_TYPE\s+"[^"]+"\))', text)
+              if not anchor:
+                  raise SystemExit("ERROR: Anchor set(BOARD_TYPE ...) tidak ditemukan di main/CMakeLists.txt")
+
+              # Sisipkan setelah blok if/endif terakhir yang memuat BOARD_TYPE sebelum set(BOARD_NAME
+              end_match = re.search(r'(# If BOARD_NAME is empty)', text)
+              if end_match:
+                  pos = end_match.start()
+                  text = text[:pos] + snippet + "\n" + text[pos:]
+              else:
+                  pos = anchor.end()
+                  text = text[:pos] + snippet + text[pos:]
+
+              cmake_path.write_text(text, encoding="utf-8")
+              print(f"Berhasil menyisipkan {symbol} -> {board}")
           EOF
 
       - name: Build ESP32-S3 firmware
