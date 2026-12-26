@@ -11,18 +11,19 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v5.4
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - uses: espressif/esp-idf-ci-action@v1
-        with:
-          esp_idf_version: v5.4
-          target: esp32s3
-          command: |
-            idf.py set-target esp32s3
-            idf.py build
+      - name: Build ESP32-S3 firmware
+        shell: bash
+        run: |
+          source /opt/esp/idf/export.sh
+          idf.py set-target esp32s3
+          idf.py build
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
