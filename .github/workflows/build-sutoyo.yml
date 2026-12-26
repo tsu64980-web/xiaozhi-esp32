@@ -19,6 +19,33 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Register board in main/CMakeLists.txt
+        shell: bash
+        env:
+          BOARD: ${{ inputs.board }}
+        run: |
+          python3 - <<'EOF'
+          import os, pathlib, re
+
+          board = os.environ["BOARD"]
+          cmake_path = pathlib.Path("main/CMakeLists.txt")
+          text = cmake_path.read_text(encoding="utf-8")
+
+          if board in text:
+              print(f"{board} sudah ada di main/CMakeLists.txt, melewati.")
+          else:
+              symbol = "CONFIG_BOARD_TYPE_" + board.upper().replace("-", "_")
+              snippet = f'elseif({symbol})\n    set(BOARD_TYPE "{board}")\n'
+              pattern = re.compile(r'(elseif\(CONFIG_BOARD_TYPE_[A-Z0-9_]+\)\s*\n\s*set\(BOARD_TYPE "[^"]+"\)\s*\n)')
+              matches = list(pattern.finditer(text))
+              if not matches:
+                  raise SystemExit("ERROR: Pola elseif(CONFIG_BOARD_TYPE_...) tidak ditemukan di main/CMakeLists.txt")
+              pos = matches[-1].end()
+              text = text[:pos] + snippet + text[pos:]
+              cmake_path.write_text(text, encoding="utf-8")
+              print(f"Berhasil menyisipkan {symbol} -> {board}")
+          EOF
+
       - name: Build ESP32-S3 firmware
         shell: bash
         env:
