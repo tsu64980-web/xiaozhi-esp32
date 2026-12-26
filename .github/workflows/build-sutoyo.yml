@@ -49,7 +49,6 @@ jobs:
               cmake_path.write_text(text, encoding="utf-8")
               print(f"Menambahkan BOARD_TYPE & BOARD_DIR untuk {board}")
 
-          # Pastikan BOARD_DIR juga terisi jika blok if sebelumnya tidak menyertakannya
           lines = text.splitlines()
           start = max(0, 980)
           end = min(len(lines), 1005)
