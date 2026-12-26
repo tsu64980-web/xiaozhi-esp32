@@ -12,21 +12,24 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: espressif/idf:release-v5.4
+      image: espressif/idf:release-v6.1
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
-          submodules: recursive
+          fetch-depth: 0
 
       - name: Build ESP32-S3 firmware
         shell: bash
+        env:
+          BOARD: ${{ inputs.board }}
         run: |
-          source /opt/esp/idf/export.sh
-          idf.py set-target esp32s3
-          idf.py build
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py "$BOARD"
 
       - name: Upload firmware
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: xiaozhi-esp32s3-bin
-          path: build/*.bin
+          name: xiaozhi-${{ inputs.board }}-bin
+          path: build/merged-binary.bin
+          if-no-files-found: error
