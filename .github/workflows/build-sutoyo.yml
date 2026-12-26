@@ -35,7 +35,15 @@ jobs:
           if line.strip() not in text:
               sdk.write_text(text + "\n" + line, encoding="utf-8")
           EOF
+          set +e
           idf.py build
+          rc=$?
+          set -e
+          if [ $rc -ne 0 ]; then
+            echo "=== TAIL STDERR LOGS ==="
+            tail -n 80 build/log/idf_py_stderr_output_* 2>/dev/null || true
+            exit $rc
+          fi
           if [ ! -f build/merged-binary.bin ]; then
             python3 - <<'EOF'
             import json, pathlib, subprocess
