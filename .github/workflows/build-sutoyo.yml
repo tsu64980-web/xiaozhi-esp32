@@ -6,7 +6,7 @@ on:
       board:
         description: "Board folder name"
         required: true
-        default: "bread-compact-wifi"
+        default: "sutoyo-s3-custom"
 
 jobs:
   build:
@@ -25,8 +25,7 @@ jobs:
           BOARD: ${{ inputs.board }}
         run: |
           source "$IDF_PATH/export.sh"
-          python scripts/build.py "$BOARD" --name "$BOARD"
-
+          python scripts/build.py --type "$BOARD"
 
       - name: Upload firmware
         uses: actions/upload-artifact@v7
