@@ -25,25 +25,17 @@ jobs:
           BOARD: ${{ inputs.board }}
         run: |
           python3 - <<'EOF'
-          import os, pathlib, re
+          import os, pathlib
 
           board = os.environ["BOARD"]
           cmake_path = pathlib.Path("main/CMakeLists.txt")
-          text = cmake_path.read_text(encoding="utf-8")
+          lines = cmake_path.read_text(encoding="utf-8").splitlines()
 
-          if board in text:
-              print(f"{board} sudah ada di main/CMakeLists.txt, melewati.")
-          else:
-              symbol = "CONFIG_BOARD_TYPE_" + board.upper().replace("-", "_")
-              snippet = f'elseif({symbol})\n    set(BOARD_TYPE "{board}")\n'
-              pattern = re.compile(r'(elseif\(CONFIG_BOARD_TYPE_[A-Z0-9_]+\)\s*\n\s*set\(BOARD_TYPE "[^"]+"\)\s*\n)')
-              matches = list(pattern.finditer(text))
-              if not matches:
-                  raise SystemExit("ERROR: Pola elseif(CONFIG_BOARD_TYPE_...) tidak ditemukan di main/CMakeLists.txt")
-              pos = matches[-1].end()
-              text = text[:pos] + snippet + text[pos:]
-              cmake_path.write_text(text, encoding="utf-8")
-              print(f"Berhasil menyisipkan {symbol} -> {board}")
+          matches = [(i + 1, line) for i, line in enumerate(lines) if "BOARD_TYPE" in line]
+          print(f"Total baris mengandung BOARD_TYPE: {len(matches)}")
+          for lineno, content in matches[-25:]:
+              print(f"{lineno}: {content}")
+          raise SystemExit("Hentikan dulu untuk mengecek format BOARD_TYPE di atas.")
           EOF
 
       - name: Build ESP32-S3 firmware
