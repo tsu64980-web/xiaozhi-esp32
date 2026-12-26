@@ -19,47 +19,41 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Patch board_type in main/CMakeLists.txt
-        shell: bash
-        env:
-          BOARD: ${{ inputs.board }}
-        run: |
-          python3 - <<'EOF'
-          import os, pathlib, re
-
-          board = os.environ["BOARD"]
-          cmake_path = pathlib.Path("main/CMakeLists.txt")
-          text = cmake_path.read_text(encoding="utf-8")
-
-          # Cari baris yang mengecek BOARD_TYPE STREQUAL atau set(BOARD_TYPE ...)
-          m = re.search(r'(if\(BOARD_TYPE STREQUAL "[^"]+"\)\s*\n(?:\s+.*\n)+?endif\(\))', text)
-          if m:
-              symbol = "CONFIG_BOARD_TYPE_" + board.upper().replace("-", "_")
-              block = f'\nif({symbol})\n    set(BOARD_TYPE "{board}")\nendif()\n'
-              if f'"{board}"' not in text:
-                  pos = m.end()
-                  text = text[:pos] + block + text[pos:]
-                  cmake_path.write_text(text, encoding="utf-8")
-                  print(f"Disisipkan setelah STREQUAL block: {board}")
-          else:
-              print("Tidak ada STREQUAL block, cek 20 baris sekitar BOARD_TYPE_JIUCHUAN:")
-              lines = text.splitlines()
-              for idx, line in enumerate(lines):
-                  if "BOARD_TYPE_JIUCHUAN" in line:
-                      start = max(0, idx - 5)
-                      end = min(len(lines), idx + 15)
-                      for i in range(start, end):
-                          print(f"{i+1}: {lines[i]}")
-                      break
-          EOF
-
       - name: Build ESP32-S3 firmware
         shell: bash
         env:
           BOARD: ${{ inputs.board }}
         run: |
           source "$IDF_PATH/export.sh"
-          python scripts/build.py "$BOARD"
+          idf.py set-target esp32s3
+          python3 - <<'EOF'
+          import pathlib
+
+          sdk = pathlib.Path("sdkconfig")
+          text = sdk.read_text(encoding="utf-8", errors="ignore") if sdk.exists() else ""
+          line = "CONFIG_BOARD_TYPE_SUTOYO_S3_CUSTOM=y\n"
+          if line.strip() not in text:
+              sdk.write_text(text + "\n" + line, encoding="utf-8")
+          EOF
+          idf.py build
+          if [ ! -f build/merged-binary.bin ]; then
+            python3 - <<'EOF'
+            import json, pathlib, subprocess
+
+            flasher = pathlib.Path("build/flasher_args.json")
+            if not flasher.exists():
+                raise SystemExit("flasher_args.json tidak ditemukan")
+            data = json.loads(flasher.read_text(encoding="utf-8"))
+            cmd = ["esptool.py", "--chip", "esp32s3", "merge_bin", "-o", "build/merged-binary.bin"]
+            flash_mode = data.get("flash_settings", {}).get("flash_mode", "dio")
+            flash_freq = data.get("flash_settings", {}).get("flash_freq", "80m")
+            flash_size = data.get("flash_settings", {}).get("flash_size", "keep")
+            cmd += ["--flash_mode", flash_mode, "--flash_freq", flash_freq, "--flash_size", flash_size]
+            for offset, entry in data.get("flash_files", {}).items():
+                cmd += [offset, str(pathlib.Path("build") / entry)]
+            subprocess.run(cmd, check=True)
+            EOF
+          fi
 
       - name: Upload firmware
         uses: actions/upload-artifact@v7
